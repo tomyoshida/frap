@@ -1571,7 +1571,9 @@ class inference:
         return self.svi_map_results
 
 
-    def MCMC(self, num_warmup, num_samples, step_size = 1.0, num_chains = 1, max_tree_depth=10, adapt_step_size=True, uniform_radius = 0.1, seed = None, target_accept_prob = 0.8):
+    def MCMC(self, num_warmup, num_samples, step_size = 1.0, num_chains = 1, max_tree_depth=10, 
+             adapt_step_size=True, uniform_radius = 0.1, seed = None,  
+             dense_mass = True, target_accept_prob = 0.8, find_heuristic_step_size = False):
         '''Run MCMC sampling using the NUTS algorithm.
         
         This method performs MCMC sampling to estimate the posterior distributions of the latent parameters defined in the model.
@@ -1617,10 +1619,11 @@ class inference:
                     self.model._GP_sample,
                     step_size=step_size,
                     adapt_step_size=adapt_step_size,
-                    dense_mass=True,
+                    dense_mass= dense_mass,
                     init_strategy=_init_strategy,
                     max_tree_depth=max_tree_depth,
-                    target_accept_prob=target_accept_prob
+                    target_accept_prob=target_accept_prob,
+                    find_heuristic_step_size = find_heuristic_step_size
                 )
             
         mcmc = numpyro_MCMC(
