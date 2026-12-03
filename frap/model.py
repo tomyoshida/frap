@@ -1644,35 +1644,47 @@ class inference:
         warmup_logP = -mcmc.get_extra_fields(group_by_chain=True)['potential_energy']
 
         # --- main sampling ---
+        # --- main sampling ---
         mcmc.run(
             mcmc.post_warmup_state.rng_key,
             init_params=None,
-            extra_fields=('diverging', 'accept_prob', 'energy', 'potential_energy', 'num_steps')
+            extra_fields=(
+                'diverging', 'accept_prob', 'energy',
+                'potential_energy', 'num_steps', 'adapt_state.step_size'
+            )
         )
-        
+
         mcmc.print_summary()
 
         g_posterior_samples = mcmc.get_samples(group_by_chain=True)
-        posterior_logP = -mcmc.get_extra_fields(group_by_chain=True)['potential_energy']
+        posterior_extra_fields = mcmc.get_extra_fields(group_by_chain=True)
+        posterior_logP = -posterior_extra_fields['potential_energy']
 
+        adapt_state = mcmc.last_state.adapt_state
 
-        f_warmup_samples = self.model._g_to_f( g_warmup_samples )
-        f_posterior_samples = self.model._g_to_f( g_posterior_samples )
-        
+        f_warmup_samples = self.model._g_to_f(g_warmup_samples)
+        f_posterior_samples = self.model._g_to_f(g_posterior_samples)
 
-        self.mcmc_results = results(  r = self.model._r_GP, 
-                                    sample = { 'warmup_f': f_warmup_samples,
-                                                  'posterior_f': f_posterior_samples,
-                                                   'warmup_g': g_warmup_samples,
-                                                   'posterior_g': g_posterior_samples,
-                                                 },
-                                    logP = { 'warmup': warmup_logP,
-                                             'posterior': posterior_logP },
+        self.mcmc_results = results(
+            r=self.model._r_GP,
+            sample={
+                'warmup_f': f_warmup_samples,
+                'posterior_f': f_posterior_samples,
+                'warmup_g': g_warmup_samples,
+                'posterior_g': g_posterior_samples,
+            },
+            logP={
+                'warmup': warmup_logP,
+                'posterior': posterior_logP
+            },
+            param_set=self.model._free_parameters
+        )
 
-                                    param_set = self.model._free_parameters
-                                    
-                                    )
-        
+        # --- Save sampler diagnostics ---
+        self.mcmc_results.extra_fields = jax.device_get(posterior_extra_fields)
+        self.mcmc_results.step_size = jax.device_get(adapt_state.step_size)
+        self.mcmc_results.inverse_mass_matrix = jax.device_get(adapt_state.inverse_mass_matrix)
+
         return self.mcmc_results
     
 
