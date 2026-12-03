@@ -1612,13 +1612,7 @@ class inference:
 
         _init_strategy = init_to_uniform(radius=uniform_radius)
 
-        kernel = NUTS(self.model._GP_sample,
-                        step_size=step_size,
-                        adapt_step_size=adapt_step_size,
-                        dense_mass=True,
-                        init_strategy = _init_strategy,
-                        max_tree_depth=max_tree_depth)
-
+       
         kernel = NUTS(
                     self.model._GP_sample,
                     step_size=step_size,
