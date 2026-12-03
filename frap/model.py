@@ -41,6 +41,8 @@ import inspect
 
 from jax.debug import print as jax_print
 
+from interpax import Interpolator2D
+
 jax.config.update("jax_enable_x64", True) 
 
 
@@ -1015,6 +1017,90 @@ class model:
             'a_min': a_min,
             'a_max': a_max,
         }
+
+    def set_opacity2( self, opac_dict, Na = 1000, Nq = 1000, smooth = True, log10_a_smooth = 0.05, a_min = None, a_max = None ):
+            '''Set dust opacity model. Now use spline interpolation instead of linear interpolation.
+            
+            This method allows you to define the dust opacity model using precomputed opacity data.
+    
+            Args:
+                opac_dict (dict): dictionary containing dust opacity data with keys 'a', 'lam', 'k_abs', 'k_sca', 'g'
+                Na (int, optional): number of dust size grid points. Defaults to 1000.
+                Nq (int, optional): number of size distribution index grid points. Defaults to 1000.
+                smooth (bool, optional): whether to apply smoothing to the opacity table. Defaults to True.
+                log10_a_smooth (float, optional): smoothing scale in log10 grain size. Defaults to 0.05.
+                a_min (float, optional): minimum grain size in microns. Defaults to the minimum grain size in the opacity data.
+                a_max (float, optional): maximum grain size in microns. Defaults to the maximum grain size in the opacity data. 
+            '''
+            
+            a      = opac_dict['a']
+            lam    = opac_dict['lam']
+            k_abs  = opac_dict['k_abs']
+            k_sca  = opac_dict['k_sca']
+            gsca   = opac_dict['g']
+    
+            one_min_g = (1 - gsca)
+            one_min_g[ one_min_g < 0 ] = 1e-6
+    
+            k_sca_eff = one_min_g * k_sca
+    
+            if a_min is not None and a_max is not None:
+                a_dense = jnp.array(jnp.logspace( np.log10(a_min), np.log10(a_max), Na ))
+            else:
+                a_dense = jnp.array(jnp.logspace( np.log10(jnp.min(a)), np.log10(jnp.max(a)), Na ))
+    
+            log10_a_dense = jnp.log10(a_dense)
+    
+            q_dense = jnp.linspace( 0.0, 6.0, Nq )
+    
+    
+            # We tried to calc kappa_tot from kappa at a single dust size at each iteration
+            # to allow the opacity model to be flexible, but it did not work well probably because of the large correlation between parameters.
+            # We therefore pre-calculate interpolators for each observation here.
+    
+    
+            for band in self._bands:
+                
+                obs = self._observations[band]
+                
+                for _obs in obs:
+    
+                    lam0 = c/_obs._nu
+    
+                    log10_k_abs_tot, log10_k_sca_eff_tot = create_opacity_table( lam, a, k_abs, k_sca_eff, lam0, log10_a_dense, q_dense, smooth=smooth, 
+                                                                                log10_a_smooth=log10_a_smooth, log10_a_min = jnp.log10(a_dense[0]) )
+    
+                    
+                    _obs.log10_a_dense = log10_a_dense
+                    _obs.q_dense = q_dense
+                    _obs.log10_k_abs_tot = log10_k_abs_tot
+                    _obs.log10_k_sca_eff_tot = log10_k_sca_eff_tot
+    
+    
+                    itp_abs = Interpolator2D(
+                        log10_a_dense, q_dense, log10_k_abs_tot,
+                        method='cubic2', extrap=True, even_spacing=True
+                    )
+
+                    itp_sca = Interpolator2D(
+                        log10_a_dense, q_dense, log10_k_sca_eff_tot,
+                        method='cubic2', extrap=True, even_spacing=True
+                    )
+
+                    _obs.log10_k_abs_tot_itp = lambda x, itp=itp_abs: itp(*x)
+                    _obs.log10_k_sca_eff_tot_itp = lambda x, itp=itp_sca: itp(*x)
+                                                                
+    
+            self._opacity_config = {
+                'Na': Na,
+                'Nq': Nq,
+                'smooth': smooth,
+                'log10_a_smooth': log10_a_smooth,
+                'a_min': a_min,
+                'a_max': a_max,
+            }
+    
+    
                 
 
     def calc_model( self, parameters ):
