@@ -57,7 +57,9 @@ class model:
         set_opacity: method to set dust opacity model
     '''
 
-    def __init__(self, incl, r_out, N_GP,  pa = 0.0, spacing = 'FB', r_in = None, intensity_function = 'SL20', userdef_vis_model = None, flux_uncert = True, jitter=1e-4, hyperparameters_fixed=True):
+    def __init__(self, incl, r_out, N_GP,  pa = 0.0, spacing = 'FB', r_in = None, 
+                 intensity_function = 'SL20', userdef_vis_model = None, flux_uncert = True,
+                   jitter=1e-4, hyperparameters_fixed=True, noise_scale_sigma=0.0):
         '''initialize the model
 
         Args:
@@ -69,6 +71,7 @@ class model:
             userdef_vis_model (function, optional): user-defined visibility model function. Defaults to None. The function should take (V, obs, f_latents) as arguments and return modified V.
             flux_uncert (bool, optional): whether to include flux uncertainty. Defaults to True.
             jitter (float, optional): jitter value for numerical stability. Defaults to 1e-6.
+            noise_scale_sigma (float, optional): standard deviation of the gaussian noise scale. Defaults to 0.0.
             hyperparameters_fixed (bool, optional): whether to fix hyperparameters. Defaults to True.
 
         '''
@@ -107,7 +110,6 @@ class model:
             self._HT_prefactor = 2.0 * np.pi * (self._r_out_rad / self._N_GP) **2
    
         self._jitter = jitter
-
         self._incl = np.deg2rad(incl)
         self._pa = np.deg2rad(pa)
 
@@ -116,6 +118,7 @@ class model:
         self._s_fs = {}
         self._mean_fs = {}
         self._bands = []
+        self._noise_scale_sigma = {}
 
         if intensity_function == 'SL20':
             self._intensity_function = f_I_SL20
@@ -738,6 +741,23 @@ class model:
             
             obs = self._observations[band]
 
+
+            # additional noise
+            # This is a multiplicative factor that accounts for additional potential noise in the data.
+                            
+            noise_scale_sigma = self._noise_scale_sigma[band]
+
+            k_band = 1.0
+
+            if noise_scale_sigma > 0.0:
+                
+                g_noise = numpyro.sample(f'g_noise_scale_{band}', Normal(0, 1))
+            
+                k_band = jnp.exp(g_noise * self._noise_scale_sigma)
+            
+                numpyro.deterministic(f'k_band_{band}', k_band)
+
+            
             if self._flux_uncert:
 
                 
@@ -774,7 +794,7 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    Normal(loc= V_final, scale= _obs._s),
+                                    Normal(loc= V_final, scale= _obs._s*k_band),
                                     obs = _obs._V
                                 )
 
@@ -787,7 +807,7 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    Normal(loc= F_final, scale= _obs._s),
+                                    Normal(loc= F_final, scale= _obs._s*k_band),
                                     obs = _obs._F
                                 )
                         
@@ -802,7 +822,7 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    MultivariateNormal(loc= Tb_final, scale_tril=_obs.L_Cov),
+                                    MultivariateNormal(loc= Tb_final, scale_tril=_obs.L_Cov*k_band),
                                     obs = _obs._Tb
                                 )
 
@@ -815,7 +835,7 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    Normal(loc= _obs.V_model, scale= _obs._s),
+                                    Normal(loc= _obs.V_model, scale= _obs._s*k_band),
                                     obs = _obs._V
                                 )
 
@@ -823,7 +843,7 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    Normal(loc= _obs.F_model, scale= _obs._s),
+                                    Normal(loc= _obs.F_model, scale= _obs._s*k_band),
                                     obs = _obs._F
                                 )
                         
@@ -831,11 +851,11 @@ class model:
 
                         numpyro.sample(
                                     f"Y_observed_{_obs._name}",
-                                    MultivariateNormal(loc= I2Tb( _obs._nu, _obs.I_model), scale_tril=_obs.L_Cov),
+                                    MultivariateNormal(loc= I2Tb( _obs._nu, _obs.I_model), scale_tril=_obs.L_Cov*k_band),
                                     obs = _obs._Tb
                                 )
 
-    def set_visibility( self, band, q, V, s, f_s, f_mean,  nu, Nch, pbcor = 'ALMA-12m' ):
+    def set_visibility( self, band, q, V, s, f_s, f_mean,  nu, Nch, pbcor = 'ALMA-12m', noise_scale_sigma=0.0 ):
         '''set observations for a given band.
 
         This method allows you to input observational data for a specific band, including spatial frequencies, visibilities, uncertainties, flux scaling factors, and frequencies.
@@ -883,6 +903,7 @@ class model:
         self._observations[band] = obs_tmp
         self._s_fs[band] = f_s
         self._mean_fs[band] = f_mean
+        self._noise_scale_sigma[band] = noise_scale_sigma
 
 
 
