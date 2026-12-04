@@ -1573,7 +1573,7 @@ class inference:
 
     def MCMC(self, num_warmup, num_samples, step_size = 1.0, num_chains = 1, max_tree_depth=10, 
              adapt_step_size=True, uniform_radius = 0.1, seed = None,  
-             dense_mass = True, target_accept_prob = 0.8, find_heuristic_step_size = False):
+             dense_mass = True, target_accept_prob = 0.8, find_heuristic_step_size = False, init_params = None):
         '''Run MCMC sampling using the NUTS algorithm.
         
         This method performs MCMC sampling to estimate the posterior distributions of the latent parameters defined in the model.
@@ -1640,7 +1640,7 @@ class inference:
         mcmc.warmup(
             rng_key,
             extra_fields=('diverging', 'accept_prob', 'energy', 'potential_energy'),
-            collect_warmup=True
+            collect_warmup=True, init_params = init_params
         )
         
         g_warmup_samples = mcmc.get_samples(group_by_chain=True)
