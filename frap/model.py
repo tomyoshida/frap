@@ -20,7 +20,7 @@ from jax.scipy.interpolate import RegularGridInterpolator
 from jax.scipy.signal import convolve as jax_convolve
 
 import numpyro
-from numpyro.distributions import Normal, Uniform, MultivariateNormal
+from numpyro.distributions import Normal, Uniform, MultivariateNormal, HalfNormal
 from numpyro.infer import MCMC as numpyro_MCMC
 from numpyro.infer import NUTS, init_to_median, init_to_uniform
 import matplotlib.pyplot as plt
@@ -751,7 +751,7 @@ class model:
 
             if noise_scale_sigma > 0.0:
                 
-                g_noise = numpyro.sample(f'g_noise_scale_{band}', Normal(0, 1))
+                g_noise = numpyro.sample(f'g_noise_scale_{band}', HalfNormal(1.0))
             
                 k_band = jnp.exp(g_noise * self._noise_scale_sigma)
             
