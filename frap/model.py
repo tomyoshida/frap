@@ -753,7 +753,7 @@ class model:
                 
                 g_noise = numpyro.sample(f'g_noise_scale_{band}', HalfNormal(1.0))
             
-                k_band = jnp.exp(g_noise * self._noise_scale_sigma)
+                k_band = jnp.exp(g_noise * noise_scale_sigma)
             
                 numpyro.deterministic(f'k_band_{band}', k_band)
 
@@ -907,7 +907,7 @@ class model:
 
 
 
-    def set_photometry( self, band, F, s, nu):
+    def set_photometry( self, band, F, s, nu, noise_scale_sigma=0.0):
         '''set unresolved photometry data for a given band.
 
         This method allows you to input unresolved photometry data, including observed fluxes, uncertainties, flux scaling factors, and frequencies.
@@ -937,7 +937,7 @@ class model:
         self._mean_fs[band] = 1.0
         
 
-    def set_radialprofile(  self, band, r, Tb, f_s, f_mean, nu, Nch, FWHM, Cov): 
+    def set_radialprofile(  self, band, r, Tb, f_s, f_mean, nu, Nch, FWHM, Cov, noise_scale_sigma=0.0): 
 
         obs_tmp = []
 
